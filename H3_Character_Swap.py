@@ -7,6 +7,7 @@ drive_folder = "/content/drive/MyDrive/H3-Studio" #@param {type:"string"}
 create_drive_folder_if_missing = True #@param {type:"boolean"}
 custom_node_urls = "" #@param {type:"string"}
 memory_mode = "auto" #@param ["auto", "low_vram", "normal"]
+tunnel_mode = "auto" #@param ["auto", "cloudflare", "colab_proxy"]
 workflow_profile = "character_swap_turbo" #@param ["character_swap_turbo", "pixaroma_swap", "pixaroma_edit_motion", "pixaroma_talk_sing", "pixaroma_timeline", "pixaroma_2k_klein"]
 #@markdown เมื่อเปิดลิงก์และกรอกรหัสผ่าน ComfyUI จะเปิด workflow ของเซลล์นี้ให้อัตโนมัติ
 
@@ -3519,7 +3520,7 @@ PIXAROMA_PROFILES = {
 H3_RELAY_PROFILES = {"character_swap_turbo"}
 
 try:
-    from google.colab import drive  # type: ignore
+    from google.colab import drive, output as colab_output  # type: ignore
 except ImportError as error:
     raise RuntimeError("กรุณาเปิดโน้ตบุ๊กนี้ใน Google Colab และเลือก GPU ก่อนรัน") from error
 
@@ -4191,10 +4192,11 @@ HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authoriz
                "te", "trailer", "transfer-encoding", "upgrade"}
 
 
-def build_app(password_digest, upstream="http://127.0.0.1:8188", workflow_folder=""):
+def build_app(password_digest, upstream="http://127.0.0.1:8188", workflow_folder="", extra_origin_hosts=()):
     graph_url = GRAPH + ("?" + urlencode({"workflows": workflow_folder}) if workflow_folder else "")
     session_token = secrets.token_urlsafe(32)
     upstream_host = urlsplit(upstream).netloc
+    trusted_origin_hosts = {h.lower() for h in extra_origin_hosts if h}
     app = web.Application(client_max_size=1024 ** 3)
 
     async def lifecycle(app):
@@ -4226,7 +4228,8 @@ def build_app(password_digest, upstream="http://127.0.0.1:8188", workflow_folder
                       and request.headers.get("Sec-Fetch-Dest") == "document")
         # Colab links and redirect chains may carry a foreign or opaque Origin.
         # Permit document navigation; keep origin checks for forms, APIs and WS.
-        if not navigation and ((origin and urlsplit(origin).netloc.lower() != request.host.lower())
+        allowed_hosts = {request.host.lower()} | trusted_origin_hosts
+        if not navigation and ((origin and urlsplit(origin).netloc.lower() not in allowed_hosts)
                 or request.headers.get("Sec-Fetch-Site") == "cross-site"):
             raise web.HTTPForbidden()
         if request.path == LOGIN:
@@ -4303,9 +4306,22 @@ def build_app(password_digest, upstream="http://127.0.0.1:8188", workflow_folder
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as file:
         config = json.load(file)
-    web.run_app(build_app(config["password_sha256"], workflow_folder=config.get("workflow_folder", "")), host="127.0.0.1", port=8189,
-                access_log=None, print=None)
+    web.run_app(build_app(config["password_sha256"], workflow_folder=config.get("workflow_folder", ""),
+                          extra_origin_hosts=config.get("extra_origin_hosts", [])),
+                host="127.0.0.1", port=8189, access_log=None, print=None)
 '''
+
+colab_proxy_url = None
+extra_origin_hosts = []
+try:
+    raw_proxy = colab_output.eval_js("google.colab.kernel.proxyPort(8189)")
+    if isinstance(raw_proxy, str) and raw_proxy.startswith("https://"):
+        colab_proxy_url = raw_proxy.rstrip("/")
+        proxy_host = urlsplit(colab_proxy_url).netloc.lower()
+        if proxy_host:
+            extra_origin_hosts.append(proxy_host)
+except Exception:
+    colab_proxy_url = None
 
 GATEWAY_SCRIPT = Path("/content/comfyui_gateway.py")
 GATEWAY_SCRIPT.write_text(GATEWAY_SOURCE, encoding="utf-8")
@@ -4315,7 +4331,8 @@ auth_fd = os.open(str(AUTH_PATH), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.fchmod(auth_fd, 0o600)
 with os.fdopen(auth_fd, "w", encoding="utf-8") as auth_file:
     json.dump({"password_sha256": hashlib.sha256(password.encode()).hexdigest(),
-               "workflow_folder": WORKFLOW_FOLDER}, auth_file)
+               "workflow_folder": WORKFLOW_FOLDER,
+               "extra_origin_hosts": extra_origin_hosts}, auth_file)
 
 GATEWAY_LOG = Path("/content/comfyui_gateway.log")
 with GATEWAY_LOG.open("w", encoding="utf-8") as logfile:
@@ -4354,39 +4371,69 @@ else:
     stop_comfy_process(comfy_gateway)
     raise RuntimeError("ตรวจหน้าเข้าสู่ระบบไม่ผ่าน")
 
-CLOUDFLARED = Path("/content/cloudflared")
-if not CLOUDFLARED.is_file():
-    print("กำลังดาวน์โหลด Cloudflare Tunnel...", flush=True)
-    binary_part = CLOUDFLARED.with_suffix(".part")
-    urllib.request.urlretrieve(
-        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", str(binary_part))
-    binary_part.chmod(0o755)
-    binary_part.replace(CLOUDFLARED)
-TUNNEL_LOG = Path("/content/cloudflared.log")
-with TUNNEL_LOG.open("w", encoding="utf-8") as logfile:
-    comfy_tunnel = subprocess.Popen(
-        [str(CLOUDFLARED), "tunnel", "--url", "http://127.0.0.1:8189", "--no-autoupdate", "--protocol", "http2"],
-        stdout=logfile, stderr=subprocess.STDOUT)
-print("กำลังสร้างลิงก์ ComfyUI...", flush=True)
-deadline = time.monotonic() + 120
+selected_tunnel_mode = globals().get("tunnel_mode", "auto").strip().lower()
+if selected_tunnel_mode not in ("auto", "cloudflare", "colab_proxy"):
+    raise ValueError("tunnel_mode ต้องเป็น auto, cloudflare หรือ colab_proxy")
+
+comfy_tunnel = None
 tunnel_url = None
-logs = ""
-while time.monotonic() < deadline:
-    logs = TUNNEL_LOG.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"https://[a-z0-9-]+[.]trycloudflare[.]com", logs)
-    if match:
-        tunnel_url = match.group(0)
-    if comfy_tunnel.poll() is not None:
-        break
-    if tunnel_url and "Registered tunnel connection" in logs:
-        break
-    time.sleep(2)
-if (not tunnel_url or comfy_tunnel.poll() is not None
-        or "Registered tunnel connection" not in logs):
-    stop_comfy_process(comfy_tunnel)
-    stop_comfy_process(comfy_gateway)
-    print(logs[-5000:])
-    raise RuntimeError("เชื่อมต่อ Cloudflare ไม่สำเร็จ กรุณารันเซลล์นี้ใหม่")
+if selected_tunnel_mode == "colab_proxy":
+    if not colab_proxy_url:
+        stop_comfy_process(comfy_gateway)
+        raise RuntimeError("ไม่สามารถสร้างลิงก์ Colab Proxy ได้ กรุณาเปลี่ยน tunnel_mode เป็น auto หรือ cloudflare")
+    tunnel_url = colab_proxy_url
+    print("ใช้ลิงก์ Colab Proxy ในตัว (ไม่ผ่าน Cloudflare)", flush=True)
+else:
+    CLOUDFLARED = Path("/content/cloudflared")
+    if not CLOUDFLARED.is_file():
+        print("กำลังดาวน์โหลด Cloudflare Tunnel...", flush=True)
+        binary_part = CLOUDFLARED.with_suffix(".part")
+        urllib.request.urlretrieve(
+            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", str(binary_part))
+        binary_part.chmod(0o755)
+        binary_part.replace(CLOUDFLARED)
+    TUNNEL_LOG = Path("/content/cloudflared.log")
+    logs = ""
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        stop_comfy_process(comfy_tunnel)
+        with TUNNEL_LOG.open("w", encoding="utf-8") as logfile:
+            comfy_tunnel = subprocess.Popen(
+                [str(CLOUDFLARED), "tunnel", "--url", "http://127.0.0.1:8189", "--no-autoupdate", "--protocol", "http2"],
+                stdout=logfile, stderr=subprocess.STDOUT)
+        print(f"กำลังสร้างลิงก์ ComfyUI (Cloudflare รอบที่ {attempt}/{max_attempts})...", flush=True)
+        deadline = time.monotonic() + 60
+        candidate_url = None
+        while time.monotonic() < deadline:
+            logs = TUNNEL_LOG.read_text(encoding="utf-8", errors="replace")
+            match = re.search(r"https://[a-z0-9-]+[.]trycloudflare[.]com", logs)
+            if match:
+                candidate_url = match.group(0)
+            if comfy_tunnel.poll() is not None:
+                break
+            if candidate_url and "Registered tunnel connection" in logs:
+                tunnel_url = candidate_url
+                break
+            time.sleep(2)
+        if tunnel_url:
+            break
+        stop_comfy_process(comfy_tunnel)
+        comfy_tunnel = None
+        if attempt < max_attempts:
+            wait_sec = 5 * attempt
+            if "429" in logs:
+                print(f"Cloudflare แจ้งจำกัดอัตรา (429) — รอ {wait_sec} วินาทีแล้วลองใหม่...", flush=True)
+            else:
+                print(f"เชื่อมต่อ Cloudflare ยังไม่สำเร็จ — รอ {wait_sec} วินาทีแล้วลองใหม่...", flush=True)
+            time.sleep(wait_sec)
+    if not tunnel_url:
+        if selected_tunnel_mode == "auto" and colab_proxy_url:
+            print("Cloudflare ไม่พร้อมใช้งานชั่วคราว (เช่น status 429) — สลับไปใช้ Colab Proxy อัตโนมัติ", flush=True)
+            tunnel_url = colab_proxy_url
+        else:
+            stop_comfy_process(comfy_gateway)
+            print(logs[-5000:])
+            raise RuntimeError("เชื่อมต่อ Cloudflare ไม่สำเร็จ กรุณารันเซลล์นี้ใหม่ หรือเปลี่ยน tunnel_mode เป็น colab_proxy")
 
 comfy_url = tunnel_url + "/comfy-graph.html/" + (
     "?" + urlencode({"workflows": WORKFLOW_FOLDER}) if WORKFLOW_FOLDER else "")
