@@ -2,7 +2,7 @@
   "id": "351974f4-436e-4f5a-9552-2cbd5eb7fad9",
   "revision": 0,
   "last_node_id": 227,
-  "last_link_id": 114,
+  "last_link_id": 115,
   "nodes": [
     {
       "id": 1,
@@ -455,7 +455,9 @@
         {
           "name": "video",
           "type": "VIDEO",
-          "links": null
+          "links": [
+            115
+          ]
         }
       ],
       "properties": {
@@ -921,6 +923,48 @@
       },
       "widgets_values": [],
       "widgets_values_named": {}
+    },
+    {
+      "id": 225,
+      "type": "PixaromaFreeVram",
+      "pos": [
+        2497,
+        680
+      ],
+      "size": [
+        380,
+        110
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "shape": 7,
+          "type": "*",
+          "link": 115
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "*",
+          "links": []
+        }
+      ],
+      "title": "Free VRAM & RAM (auto after save)",
+      "properties": {
+        "cnr_id": "ComfyUI-Pixaroma",
+        "ver": "695d41799ee602f5e98876d5bbd47e4888bbc0e3",
+        "Node name for S&R": "PixaromaFreeVram"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#25494f",
+      "bgcolor": "#2a2a2a"
     }
   ],
   "links": [
@@ -1099,6 +1143,14 @@
       223,
       9,
       "INT"
+    ],
+    [
+      115,
+      24,
+      0,
+      225,
+      0,
+      "VIDEO"
     ]
   ],
   "groups": [

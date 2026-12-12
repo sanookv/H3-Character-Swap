@@ -89,6 +89,9 @@ def synchronize(check=False):
         if cell["cell_type"] != "code":
             return match[0]
         old = "".join(cell["source"])
+        if IMPORT_MARKER not in old or "workflow_profile" not in old:
+            compile(old, cell["metadata"].get("id", "utility_cell"), "exec")
+            return match[0]
         cell_header = old.split(IMPORT_MARKER, 1)[0]
         profile = assignment(old, "workflow_profile")
         new = replace_bundle(cell_header, files_for(profile)) + IMPORT_MARKER + body
@@ -102,7 +105,11 @@ def synchronize(check=False):
     # Change source arrays only; retain cell IDs, metadata, outputs and formatting.
     updated_nb = re.sub(r'(?m)^(?P<indent> +)"source": \[\n.*?^\s*\]',
                         replace_source, raw, flags=re.S)
-    if count != sum(c["cell_type"] == "code" for c in nb["cells"]):
+    expected_workflow_cells = sum(
+        c["cell_type"] == "code" and IMPORT_MARKER in "".join(c.get("source", [])) and "workflow_profile" in "".join(c.get("source", []))
+        for c in nb["cells"]
+    )
+    if count != expected_workflow_cells:
         raise RuntimeError("Notebook source matching failed")
     json.loads(updated_nb)
     stale = []
