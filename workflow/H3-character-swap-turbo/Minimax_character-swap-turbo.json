@@ -2,7 +2,7 @@
   "id": "351974f4-436e-4f5a-9552-2cbd5eb7fad9",
   "revision": 0,
   "last_node_id": 227,
-  "last_link_id": 115,
+  "last_link_id": 117,
   "nodes": [
     {
       "id": 1,
@@ -384,7 +384,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 108
+          "link": 117
         },
         {
           "name": "audio",
@@ -965,6 +965,105 @@
       "widgets_values_named": {},
       "color": "#25494f",
       "bgcolor": "#2a2a2a"
+    },
+    {
+      "id": 226,
+      "type": "UpscaleModelLoader",
+      "pos": [
+        2497,
+        860
+      ],
+      "size": [
+        360,
+        58
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 4,
+      "inputs": [
+        {
+          "localized_name": "model_name",
+          "name": "model_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "UPSCALE_MODEL",
+          "name": "UPSCALE_MODEL",
+          "type": "UPSCALE_MODEL",
+          "links": [
+            116
+          ]
+        }
+      ],
+      "title": "Load Upscale Model (RealESRGAN x2)",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.41.2",
+        "Node name for S&R": "UpscaleModelLoader"
+      },
+      "widgets_values": [
+        "RealESRGAN_x2.pth"
+      ],
+      "widgets_values_named": {
+        "model_name": "RealESRGAN_x2.pth"
+      },
+      "color": "#f66744",
+      "bgcolor": "#2a2a2a"
+    },
+    {
+      "id": 227,
+      "type": "ImageUpscaleWithModel",
+      "pos": [
+        2497,
+        960
+      ],
+      "size": [
+        380,
+        46
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 4,
+      "inputs": [
+        {
+          "localized_name": "upscale_model",
+          "name": "upscale_model",
+          "type": "UPSCALE_MODEL",
+          "link": 116
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 108
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            117
+          ]
+        }
+      ],
+      "title": "Upscale Image 2x (Ctrl+B to toggle)",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.41.2",
+        "Node name for S&R": "ImageUpscaleWithModel"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#254f27",
+      "bgcolor": "#2a2a2a"
     }
   ],
   "links": [
@@ -1044,8 +1143,8 @@
       108,
       223,
       0,
-      23,
-      0,
+      227,
+      1,
       "IMAGE"
     ],
     [
@@ -1151,6 +1250,22 @@
       225,
       0,
       "VIDEO"
+    ],
+    [
+      116,
+      226,
+      0,
+      227,
+      0,
+      "UPSCALE_MODEL"
+    ],
+    [
+      117,
+      227,
+      0,
+      23,
+      0,
+      "IMAGE"
     ]
   ],
   "groups": [
@@ -1200,6 +1315,18 @@
         1270.3317907639996
       ],
       "color": "#3e6e56",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "Upscale 2x · RealESRGAN_x2 (Ctrl+B to enable)",
+      "bounding": [
+        2477,
+        800,
+        420,
+        230
+      ],
+      "color": "#2f5f4f",
       "flags": {}
     }
   ],
