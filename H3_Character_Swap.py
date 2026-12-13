@@ -8,7 +8,7 @@ create_drive_folder_if_missing = True #@param {type:"boolean"}
 custom_node_urls = "" #@param {type:"string"}
 memory_mode = "auto" #@param ["auto", "low_vram", "normal"]
 tunnel_mode = "auto" #@param ["auto", "cloudflare", "colab_proxy"]
-workflow_profile = "character_swap_turbo" #@param ["character_swap_turbo", "pixaroma_swap", "pixaroma_edit_motion", "pixaroma_talk_sing", "pixaroma_timeline", "pixaroma_2k_klein"]
+workflow_profile = "character_swap_turbo" #@param ["character_swap_turbo", "pixaroma_character_sheet", "pixaroma_swap", "pixaroma_edit_motion", "pixaroma_talk_sing", "pixaroma_timeline", "pixaroma_2k_klein"]
 #@markdown เมื่อเปิดลิงก์และกรอกรหัสผ่าน ComfyUI จะเปิด workflow ของเซลล์นี้ให้อัตโนมัติ
 
 # BEGIN GENERATED WORKFLOW BUNDLE
@@ -3473,6 +3473,9 @@ WORKFLOW_FILES = {
     "character_swap_turbo": [
         "workflow/H3-character-swap-turbo/Minimax_character-swap-turbo.json",
     ],
+    "pixaroma_character_sheet": [
+        "workflow/Pixaroma/01. Flux Klein - Character Sheet from One Picture.json",
+    ],
     "pixaroma_swap": [
         "workflow/Pixaroma/02. Minimax H3 - Character Swap LoRA.json",
         "workflow/Pixaroma/03. Minimax H3 - Character Swap LoRA + Upscale to Full HD.json",
@@ -3505,7 +3508,6 @@ WORKFLOW_FILES = {
         "workflow/Pixaroma/24. Minimax H3 - Timeline - Sing at a Bigger Size.json",
     ],
     "pixaroma_2k_klein": [
-        "workflow/Pixaroma/01. Flux Klein - Character Sheet from One Picture.json",
         "workflow/Pixaroma/16. Flux Klein + Minimax H3 - Outfit Change Spin.json",
         "workflow/Pixaroma/25. Minimax H3 - Regenerate LoRA - Remake a Video in 2K.json",
         "workflow/Pixaroma/26. Bonus - Minimax H3 - Text to Video in 2K.json",
@@ -3513,6 +3515,7 @@ WORKFLOW_FILES = {
 }
 
 PIXAROMA_PROFILES = {
+    "pixaroma_character_sheet",
     "pixaroma_swap",
     "pixaroma_edit_motion",
     "pixaroma_talk_sing",
@@ -3768,6 +3771,11 @@ WORKFLOW_MODELS = {
         "vae/minimax_h3_audio_vae_fp32.safetensors",
         "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
         "loras/h3_character_swap_v1.5.safetensors",
+    },
+    "pixaroma_character_sheet": {
+        "diffusion_models/flux-2-klein-9b-int8-convrot.safetensors",
+        "text_encoders/qwen_3_8b_fp8mixed.safetensors",
+        "vae/flux2-vae.safetensors",
     },
     "pixaroma_swap": PIXAROMA_BASE_MODELS | {
         "loras/minimax_h3_character_swap_v1.0_ref2va_r64_gl.safetensors",
